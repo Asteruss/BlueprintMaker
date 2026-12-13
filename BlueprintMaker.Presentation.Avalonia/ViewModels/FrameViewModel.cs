@@ -41,7 +41,6 @@ public partial class FrameViewModel : SelectableElement
     [Reactive] private bool _showJambSlots = true;
     private IWindowNode? _jambTarget;
     public FrameAssembly Assembly => Frame.Assembly;
-    public double Zoom => AppSettings.Instance.Zoom;
 
     public FrameViewModel(
         Frame frame,
@@ -55,7 +54,6 @@ public partial class FrameViewModel : SelectableElement
         _addJambCmd = addJambCmd;
         DisplayName = "Рама";
 
-        AppSettings.Instance.WhenAnyValue(x => x.Zoom).Subscribe(_ => this.RaisePropertyChanged(nameof(Zoom)));
         this.WhenAnyValue(x => x.ShowJambSlots).Subscribe(_ => RefreshJambSlots());
 
         Refresh();

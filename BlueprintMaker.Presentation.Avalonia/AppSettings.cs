@@ -10,13 +10,10 @@ public partial class AppSettings : ReactiveObject
 {
     public static AppSettings Instance { get; } = new();
 
-    private AppSettings() { } 
+    private AppSettings() { }
 
     [Reactive] private bool _isNodeVisible = true;
-    [Reactive] private double _zoom = 1.0;
     [Reactive] private bool _isGridVisible = false;
     [Reactive] private decimal _gridSize = 50;
     [Reactive] private bool _isDimensionsVisible = false;
-    [Reactive] private double _panX = 0;
-    [Reactive] private double _panY = 0;
 }

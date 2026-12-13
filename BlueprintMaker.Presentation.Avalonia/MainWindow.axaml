@@ -19,6 +19,7 @@
 		<KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}"/>
 		<KeyBinding Gesture="Ctrl+N" Command="{Binding CreateWindowCommand}"/>
 		<KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedCommand}"/>
+		<KeyBinding Gesture="Ctrl+D0" Command="{Binding FitViewCommand}"/>
 	</Window.KeyBindings>
 
 	<Design.DataContext>
@@ -115,48 +116,19 @@
 				</TreeDataTemplate>
 			</TreeView.DataTemplates>
 		</TreeView>
-		<ScrollViewer x:Name="CanvasScroll" Grid.Row="2" Grid.Column="1"
-					  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-					  Background="#E8E8E8" ClipToBounds="True">
-			<!-- Zoom через LayoutTransform: тогда ScrollViewer сам знает масштабированный размер -->
-			<LayoutTransformControl>
-				<LayoutTransformControl.LayoutTransform>
-					<ScaleTransform ScaleX="{ReflectionBinding Zoom, Source={x:Static local:AppSettings.Instance}}"
-									ScaleY="{ReflectionBinding Zoom, Source={x:Static local:AppSettings.Instance}}"/>
-				</LayoutTransformControl.LayoutTransform>
-				<!-- Холст -->
-				<Grid Width="6000" Height="6000">
-					<ItemsControl x:Name="DrawingCanvas" Background="#F9F9F9" ItemsSource="{Binding Frames}">
-						<ItemsControl.ItemsPanel>
-							<ItemsPanelTemplate>
-								<Panel HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-									<Canvas Background="Transparent"
-											Width="{Binding $parent[Panel].Bounds.Width}"
-											Height="{Binding $parent[Panel].Bounds.Height}"/>
-								</Panel>
-							</ItemsPanelTemplate>
-						</ItemsControl.ItemsPanel>
-
-						<ItemsControl.Styles>
-							<Style Selector="ItemsControl > ContentPresenter">
-								<Setter Property="Canvas.Left" Value="0"/>
-								<Setter Property="Canvas.Top" Value="0"/>
-							</Style>
-						</ItemsControl.Styles>
-
-						<ItemsControl.ItemTemplate>
-							<DataTemplate x:DataType="vm:FrameViewModel">
-								<Panel Width="{Binding $parent[Canvas].Bounds.Width}"
-									   Height="{Binding $parent[Canvas].Bounds.Height}"
-									   RenderTransformOrigin="0.5,0.5">
-									<Panel.RenderTransform>
-										<TransformGroup>
-											<ScaleTransform ScaleX="{ReflectionBinding Zoom, Source={x:Static local:AppSettings.Instance}}"
-															ScaleY="{ReflectionBinding Zoom, Source={x:Static local:AppSettings.Instance}}"/>
-											<TranslateTransform X="{ReflectionBinding PanX, Source={x:Static local:AppSettings.Instance}}"
-																Y="{ReflectionBinding PanY, Source={x:Static local:AppSettings.Instance}}"/>
-										</TransformGroup>
-									</Panel.RenderTransform>
+		<!-- Холст: модель рисуется одним слоем с матрицей вида (см. MainWindow.axaml.cs), сетка — отдельным контролом под ним -->
+		<Panel x:Name="CanvasHost" Grid.Row="2" Grid.Column="1" Background="#F9F9F9" ClipToBounds="True">
+			<views:GridControl x:Name="GridLayer"
+							   View="{Binding View}"
+							   GridSize="{ReflectionBinding GridSize, Source={x:Static local:AppSettings.Instance}}"
+							   IsVisible="{ReflectionBinding IsGridVisible, Source={x:Static local:AppSettings.Instance}}"/>
+			<ItemsControl x:Name="DrawingCanvas" Background="Transparent" ItemsSource="{Binding Frames}">
+				<ItemsControl.ItemsPanel>
+					<ItemsPanelTemplate><Panel/></ItemsPanelTemplate>
+				</ItemsControl.ItemsPanel>
+				<ItemsControl.ItemTemplate>
+					<DataTemplate x:DataType="vm:FrameViewModel">
+						<Panel>
 
 									<!-- Скелет -->
 									<ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding !IsMaterialized}">
@@ -464,25 +436,7 @@
 							</DataTemplate>
 						</ItemsControl.ItemTemplate>
 					</ItemsControl>
-					<Path Data="{Binding GridGeometry}"
-						  Stroke="#DCDCDC"
-						  StrokeThickness="0.8"
-						  Fill="Transparent"
-						  IsHitTestVisible="False"
-						  IsVisible="{ReflectionBinding IsGridVisible, Source={x:Static local:AppSettings.Instance}}"
-						  RenderTransformOrigin="0.5,0.5">
-						<Path.RenderTransform>
-							<TransformGroup>
-								<ScaleTransform ScaleX="{ReflectionBinding Zoom, Source={x:Static local:AppSettings.Instance}}"
-												ScaleY="{ReflectionBinding Zoom, Source={x:Static local:AppSettings.Instance}}"/>
-								<TranslateTransform X="{ReflectionBinding PanX, Source={x:Static local:AppSettings.Instance}}"
-													Y="{ReflectionBinding PanY, Source={x:Static local:AppSettings.Instance}}"/>
-							</TransformGroup>
-						</Path.RenderTransform>
-					</Path>
-				</Grid>
-			</LayoutTransformControl>
-		</ScrollViewer>
+		</Panel>
 		<ScrollViewer Grid.Row="2" Grid.Column="2" Margin="5">
 			<TabControl SelectedIndex="1">
 				<TabItem Header="Настройки">
@@ -504,11 +458,12 @@
 								<StackPanel Orientation="Horizontal" Spacing="10">
 									<TextBlock Text="Масштаб" VerticalAlignment="Center" Width="120"/>
 									<TextBlock
-									Text="{Binding Zoom, StringFormat={}{0:0%}, Source={x:Static local:AppSettings.Instance}}"
+									Text="{Binding ZoomPercent, StringFormat={}{0:0%}}"
 									VerticalAlignment="Center"/>
-									<Button Content="Сбросить" Click="ResetZoom_Click" Padding="10,2"/>
+									<Button Content="100%" Click="ResetZoom_Click" Padding="10,2"/>
+									<Button Content="Вписать" Command="{Binding FitViewCommand}" Padding="10,2"/>
 								</StackPanel>
-								<TextBlock Text="Колесико мышки — изменить" FontSize="11" Foreground="Gray" Margin="120,0,0,0"/>
+								<TextBlock Text="Колесо — масштаб. Средняя кнопка или Ctrl+перетаскивание — сдвиг. Ctrl+0 — вписать. Alt — без привязки." FontSize="11" Foreground="Gray" Margin="120,0,0,0" TextWrapping="Wrap"/>
 							</StackPanel>
 						</Border>
 
@@ -523,11 +478,11 @@
 								</StackPanel>
 								<StackPanel Orientation="Horizontal" Spacing="10" Margin="120,0,0,0"
 											IsVisible="{Binding IsGridVisible, Source={x:Static local:AppSettings.Instance}}">
-									<TextBlock Text="Размер ячейки:" VerticalAlignment="Center"/>
+									<TextBlock Text="Мин. шаг:" VerticalAlignment="Center"/>
 									<NumericUpDown Value="{Binding GridSize, Source={x:Static local:AppSettings.Instance}}"
-												   Minimum="5"
+												   Minimum="1"
 												   Maximum="500"
-												   Increment="5"
+												   Increment="1"
 												   FormatString="N0"
 												   Width="110"/>
 									<TextBlock Text="мм" VerticalAlignment="Center"/>
@@ -707,3 +662,4 @@
 		</ScrollViewer>
 	</Grid>
 </Window>
+

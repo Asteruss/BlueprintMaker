@@ -19,9 +19,9 @@ public partial class MainViewModel
 {
     private string? _baseline;         // снимок <чистого> состояния (сохранённого или только что созданного)
     private string? _lastAutosaved;    // снимок, записанный автосохранением
- 
+
     //  Состояние <есть несохранённые изменения>
-  
+
     private string? Snapshot() =>
         _document.Root == null ? null : ProjectSerializer.Snapshot(_document);
 
@@ -37,9 +37,9 @@ public partial class MainViewModel
 
     private ViewStateDto CaptureView() => new()
     {
-        Zoom = AppSettings.Instance.Zoom,
-        PanX = AppSettings.Instance.PanX,
-        PanY = AppSettings.Instance.PanY
+        Zoom = View.Zoom,
+        PanX = View.PanX,
+        PanY = View.PanY
     };
 
     //  Подтверждение потери изменений
@@ -64,7 +64,7 @@ public partial class MainViewModel
     }
 
     // Создание окна
-   
+
     private async Task CreateWindowAsync()
     {
         var contour = await AskNewWindow.Handle(Unit.Default);
@@ -79,10 +79,9 @@ public partial class MainViewModel
 
         ShowDocument();
         CurrentPath = null;
-        _firstCentered = CanvasWidth > 0;
 
         UpdateHistoryState();
-        CenterWindow();
+        FitView();
         _modelChanged.OnNext(Unit.Default);
         MarkClean();                       // свежесозданное окно изменением не считается
         StatusMessage = "Окно создано";
@@ -134,7 +133,7 @@ public partial class MainViewModel
     }
 
     // Открытие
-    
+
     private async Task OpenAsync()
     {
         var path = await AskOpenPath.Handle(Unit.Default);
@@ -168,14 +167,10 @@ public partial class MainViewModel
         _history = new DocumentHistory();
         ShowDocument();
 
-        if (dto.View != null)
-        {
-            AppSettings.Instance.Zoom = dto.View.Zoom;
-            AppSettings.Instance.PanX = dto.View.PanX;
-            AppSettings.Instance.PanY = dto.View.PanY;
-        }
+        // Сохранённый вид (Zoom/Pan) старых файлов относился к листу 6000x6000 и здесь не подходит:
+        // окно вписывается в видимую область. Запись вида в файл сохраняется как раньше.
+        FitView();
 
-        _firstCentered = true;             // положение берётся из файла
         CurrentPath = path;
         UpdateHistoryState();
         _modelChanged.OnNext(Unit.Default);
@@ -195,7 +190,7 @@ public partial class MainViewModel
     }
 
     //  Автосохранение и восстановление
- 
+
     private void StartAutosave() =>
         Observable.Interval(TimeSpan.FromSeconds(30))
             .ObserveOn(RxApp.MainThreadScheduler)

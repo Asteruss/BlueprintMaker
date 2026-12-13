@@ -14,5 +14,6 @@
     <Project Path="BlueprintMaker.Domain.Models.Demo/BlueprintMaker.Domain.Models.Demo.csproj" Id="8b86f1a3-301d-48e2-a2f8-b2261c5143fd" />
     <Project Path="BlueprintMaker.Domain.Models.Materialisation.Tests/BlueprintMaker.Domain.Models.Materialisation.Tests.csproj" />
     <Project Path="BlueprintMaker.Domain.Models.Tests/BlueprintMaker.Domain.Models.Tests.csproj" Id="f20e237f-77f3-4b47-a52d-69f7d1c5cd92" />
+    <Project Path="BlueprintMaker.Presentation.Avalonia.Tests/BlueprintMaker.Presentation.Avalonia.Tests.csproj" Id="ca8065c6-30bb-451d-a119-1c7ba252049a" />
   </Folder>
 </Solution>

@@ -1,10 +1,11 @@
 ﻿using Avalonia.Media;
 using BlueprintMaker.Core.Geometry;
 using BlueprintMaker.Domain.Models;
-using BlueprintMaker.Application;          
-using BlueprintMaker.Application.Commands;  
+using BlueprintMaker.Application;
+using BlueprintMaker.Application.Commands;
 using ReactiveUI;
 using ReactiveUI.SourceGenerators;
+using BlueprintMaker.Presentation.Avalonia.Viewport;
 using System.Reactive;
 
 namespace BlueprintMaker.Presentation.Avalonia.ViewModels;
@@ -64,54 +65,73 @@ public partial class NodeViewModel : SelectableElement
         }
     }
 
-    /// <summary>
-    /// Двигает узел в новую позицию и обновляет элемент напрямую (без истории —
-    /// для интерактива во время drag). Вся логика — внутри метода
-    /// </summary>
-    public void DragTo(Point newPos)
-    {
-        X = newPos.X;
-        Y = newPos.Y;
+    /// <summary>Допуск (px) на расстояние от курсора до границы родителя для ImpostEnd.</summary>
+    private const double BoundaryGatePx = 20.0;
 
+    /// <summary>
+    /// Двигает узел и обновляет элемент напрямую (без истории — для интерактива во время drag).
+    /// rawPos — точка курсора в мире без округления; привязку делает SnapService по ctx
+    /// (сетка, соседние точки; радиус притяжения в пикселях).
+    /// </summary>
+    public void DragTo(Point rawPos, SnapContext ctx)
+    {
         switch (NodeType)
         {
             case NodeType.FrameCorner:
-                Element.MoveNode(Index, newPos);
-                break;
-
-            case NodeType.ImpostEnd:
-                var parent = Element.Parent;
-                if (parent == null) return;
-
-                var boundary = parent.GetContour();
-                double minDist = 20.0;
-                Point? snappedPos = null;
-
-                for (int i = 0; i < boundary.Vertices.Count; i++)
+            case NodeType.ImpostSplit:
                 {
-                    var from = boundary.Vertices[i];
-                    var to = boundary.Vertices[(i + 1) % boundary.Vertices.Count];
-                    var proj = SegmentProjection.Project(from.Position, to.Position, from.Bulge, newPos);
-
-                    if (proj.Distance < minDist)
-                    {
-                        minDist = proj.Distance;
-                        snappedPos = proj.ClosestPoint;
-                    }
+                    var p = SnapService.Snap(rawPos, ctx).Position;
+                    Element.MoveNode(Index, p);
+                    X = p.X; Y = p.Y;
+                    break;
                 }
 
-                if (snappedPos == null) return;
-                Element.MoveNode(Index, snappedPos.Value);
-                break;
-
-            case NodeType.ImpostSplit:
-                Element.MoveNode(Index, newPos);
-                break;
-
             case NodeType.ArcControl:
-                Element.SetSegmentArcByControlPoint(SegmentIndex, newPos);
-                break;
+                {
+                    // контрольная точка дуги — только к сетке, не к другим узлам
+                    var p = SnapService.Snap(rawPos, ctx with { Points = null }).Position;
+                    Element.SetSegmentArcByControlPoint(SegmentIndex, p);
+                    X = p.X; Y = p.Y;
+                    break;
+                }
+
+            case NodeType.ImpostEnd:
+                {
+                    var p = SnapToParentBoundary(rawPos, ctx);
+                    if (p == null) return;          // далеко от границы: ни модель, ни узел не двигаем
+                    Element.MoveNode(Index, p.Value);
+                    X = p.Value.X; Y = p.Value.Y;
+                    break;
+                }
         }
+    }
+
+    /// <summary>Ближайшая точка границы родителя (с привязкой вдоль неё к сетке) или null, если курсор далеко.</summary>
+    private Point? SnapToParentBoundary(Point raw, SnapContext ctx)
+    {
+        var parent = Element.Parent;
+        if (parent == null) return null;
+
+        var boundary = parent.GetContour();
+        int n = boundary.Vertices.Count;
+        if (n < 2) return null;
+
+        int best = -1;
+        double bestDist = double.MaxValue;
+        for (int i = 0; i < n; i++)
+        {
+            var from = boundary.Vertices[i];
+            var to = boundary.Vertices[(i + 1) % n];
+            var proj = SegmentProjection.Project(from.Position, to.Position, from.Bulge, raw);
+            if (proj.Distance < bestDist) { bestDist = proj.Distance; best = i; }
+        }
+
+        double zoom = ctx.Zoom > 0 ? ctx.Zoom : 1.0;
+        if (best < 0 || bestDist * zoom > BoundaryGatePx) return null;
+
+        var f = boundary.Vertices[best];
+        var t = boundary.Vertices[(best + 1) % n];
+        return SegmentSnap.Snap(f.Position, t.Position, f.Bulge, raw, ctx);
     }
 
     /// <summary>

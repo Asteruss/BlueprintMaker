@@ -21,7 +21,7 @@ namespace BlueprintMaker.Presentation.Avalonia.ViewModels;
 ///   MainViewModel.cs          — состояние, команды, конструктор, выбор элементов
 ///   MainViewModel.Editing.cs  — фабрики команд редактирования
 ///   MainViewModel.Document.cs — создание, открытие, сохранение, автосохранение
-///   MainViewModel.Canvas.cs   — размер холста, центрирование, сетка
+///   MainViewModel.Canvas.cs   — вид (ViewTransform), вписывание окна в вид
 /// </summary>
 public partial class MainViewModel : ReactiveObject
 {
@@ -44,9 +44,6 @@ public partial class MainViewModel : ReactiveObject
     [Reactive] private SelectableElement? _selectedElement;
     [Reactive] private Point? _lastClickPoint;
 
-    [Reactive] private double _canvasWidth;
-    [Reactive] private double _canvasHeight;
-    [Reactive] private StreamGeometry? _gridGeometry;
 
     [Reactive] private string? _currentPath;
     [Reactive] private bool _isDirty;
@@ -114,13 +111,10 @@ public partial class MainViewModel : ReactiveObject
         var canSplitImpost = selected.Select(el => el is ImpostSegment);
         var canToggleArc = selected.Select(el => el is WireframeLine || el is ImpostSegment);
         var canDelete = selected.Select(IsDeletable);
-        
+
 
         // Подписки
-        AppSettings.Instance
-            .WhenAnyValue(x => x.IsGridVisible, x => x.GridSize, x => x.Zoom, x => x.PanX, x => x.PanY)
-            .Subscribe(_ => UpdateGridGeometry());
-        this.WhenAnyValue(x => x.CanvasWidth, x => x.CanvasHeight).Subscribe(_ => UpdateGridGeometry());
+        InitViewport();
 
         selected.Subscribe(el => SelectedFrame?.SetJambTarget(ResolveNode(el)));
 
@@ -195,7 +189,7 @@ public partial class MainViewModel : ReactiveObject
         {
             StatusMessage = "Световой проём занят — выберите вложенный элемент";
             return;
-        }     
+        }
 
         if (element is ImpostViewModel impVM)
         {

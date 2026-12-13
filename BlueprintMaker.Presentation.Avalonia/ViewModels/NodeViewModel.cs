@@ -6,6 +6,8 @@ using BlueprintMaker.Application.Commands;
 using ReactiveUI;
 using ReactiveUI.SourceGenerators;
 using BlueprintMaker.Presentation.Avalonia.Viewport;
+using System;
+using System.Collections.Generic;
 using System.Reactive;
 
 namespace BlueprintMaker.Presentation.Avalonia.ViewModels;
@@ -69,9 +71,59 @@ public partial class NodeViewModel : SelectableElement
     private const double BoundaryGatePx = 20.0;
 
     /// <summary>
+    /// Соседние вершины контура: от них строятся направления для привязки «параллельно/перпендикулярно».
+    /// У замкнутого контура два соседа, у открытого на конце один.
+    /// </summary>
+    public IReadOnlyList<Point> GetNeighborAnchors()
+    {
+        var c = Element.GetContour();
+        var v = c.Vertices;
+        int n = v.Count;
+        var list = new List<Point>(2);
+        if (Index < 0 || Index >= n) return list;
+
+        if (c.IsClosed)
+        {
+            if (n >= 3)
+            {
+                list.Add(v[(Index - 1 + n) % n].Position);
+                list.Add(v[(Index + 1) % n].Position);
+            }
+        }
+        else
+        {
+            if (Index > 0) list.Add(v[Index - 1].Position);
+            if (Index < n - 1) list.Add(v[Index + 1].Position);
+        }
+        return list;
+    }
+
+    /// <summary>Индексы сегментов, примыкающих к вершине: их направление при перетаскивании не учитывается.</summary>
+    public HashSet<int> GetAdjacentSegmentIndices()
+    {
+        var c = Element.GetContour();
+        int n = c.Vertices.Count;
+        var set = new HashSet<int>();
+        if (n == 0) return set;
+
+        if (c.IsClosed)
+        {
+            set.Add(Index);
+            set.Add((Index - 1 + n) % n);
+        }
+        else
+        {
+            if (Index < n - 1) set.Add(Index);
+            if (Index > 0) set.Add(Index - 1);
+        }
+        return set;
+    }
+
+    /// <summary>
     /// Двигает узел и обновляет элемент напрямую (без истории — для интерактива во время drag).
-    /// rawPos — точка курсора в мире без округления; привязку делает SnapService по ctx
-    /// (сетка, соседние точки; радиус притяжения в пикселях).
+    /// rawPos — точка курсора в мире без округления. Движение свободное; притяжение (к соседним
+    /// точкам, к направлениям параллельных/перпендикулярных линий, к линиям сетки) срабатывает
+    /// только вблизи, радиусы заданы в пикселях экрана и берутся из ctx.
     /// </summary>
     public void DragTo(Point rawPos, SnapContext ctx)
     {
@@ -80,7 +132,7 @@ public partial class NodeViewModel : SelectableElement
             case NodeType.FrameCorner:
             case NodeType.ImpostSplit:
                 {
-                    var p = SnapService.Snap(rawPos, ctx).Position;
+                    var p = SnapService.Snap(rawPos, ctx with { Anchors = GetNeighborAnchors() }).Position;
                     Element.MoveNode(Index, p);
                     X = p.X; Y = p.Y;
                     break;
@@ -88,8 +140,8 @@ public partial class NodeViewModel : SelectableElement
 
             case NodeType.ArcControl:
                 {
-                    // контрольная точка дуги — только к сетке, не к другим узлам
-                    var p = SnapService.Snap(rawPos, ctx with { Points = null }).Position;
+                    // контрольная точка дуги — только к сетке
+                    var p = SnapService.Snap(rawPos, ctx with { Points = null, Anchors = null }).Position;
                     Element.SetSegmentArcByControlPoint(SegmentIndex, p);
                     X = p.X; Y = p.Y;
                     break;
@@ -106,7 +158,7 @@ public partial class NodeViewModel : SelectableElement
         }
     }
 
-    /// <summary>Ближайшая точка границы родителя (с привязкой вдоль неё к сетке) или null, если курсор далеко.</summary>
+    /// <summary>Точка на границе родителя: ближайшая к курсору, с прилипанием к направлениям и к сетке вдоль границы.</summary>
     private Point? SnapToParentBoundary(Point raw, SnapContext ctx)
     {
         var parent = Element.Parent;
@@ -131,6 +183,16 @@ public partial class NodeViewModel : SelectableElement
 
         var f = boundary.Vertices[best];
         var t = boundary.Vertices[(best + 1) % n];
+
+        // направление: импост параллелен/перпендикулярен другим линиям (только для прямых сторон)
+        if (ctx.Enabled && ctx.Directions is { Count: > 0 } && Math.Abs(f.Bulge) < GeometryConstants.Tolerance)
+        {
+            var onSegment = SegmentProjection.Project(f.Position, t.Position, f.Bulge, raw).ClosestPoint;
+            var aligned = AngleSnap.SnapToSegment(onSegment, f.Position, t.Position,
+                GetNeighborAnchors(), ctx.Directions, ctx.AngleRadiusPx / zoom);
+            if (aligned != null) return aligned;
+        }
+
         return SegmentSnap.Snap(f.Position, t.Position, f.Bulge, raw, ctx);
     }
 

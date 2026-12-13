@@ -34,7 +34,6 @@ public partial class FrameViewModel : SelectableElement
     public ObservableCollection<JambViewModel> Jambs { get; } = new();
     public ObservableCollection<JambSlotViewModel> JambSlots { get; } = new();
     public ObservableCollection<DimensionViewModel> Dimensions { get; } = new();
-    [Reactive] private FrameDragHandle _frameDragHandle;
     [Reactive] private bool _isMaterialized;
 
     /// <summary>Режим показа стрелок создания добора.</summary>
@@ -69,7 +68,6 @@ public partial class FrameViewModel : SelectableElement
         Imposts.Clear();
         Jambs.Clear();
         Children.Clear();
-        FrameDragHandle = null;
         Dimensions.Clear();
 
         BuildTree(Frame, this);
@@ -169,7 +167,6 @@ public partial class FrameViewModel : SelectableElement
                 }
             }
 
-            FrameDragHandle = new FrameDragHandle(frame, _selectCmd);
             // ВНИМАНИЕ: CreateOverallDimensions / CreateChainDimensions перенесены
             // ПОСЛЕ рекурсии по детям — иначе коллекция Imposts ещё пуста.
         }

@@ -133,7 +133,7 @@
 									<!-- Скелет -->
 									<ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding !IsMaterialized}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter">
@@ -155,7 +155,7 @@
 									<!-- Доски -->
 									<ItemsControl ItemsSource="{Binding Boards}" IsVisible="{Binding IsMaterialized}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter">
@@ -177,7 +177,7 @@
 
 									<ItemsControl ItemsSource="{Binding Spaces}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter">
@@ -199,7 +199,7 @@
 									<!-- Импосты -->
 									<ItemsControl ItemsSource="{Binding Imposts}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter">
@@ -249,7 +249,7 @@
 
 									<ItemsControl ItemsSource="{Binding Sashes}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter">
@@ -279,7 +279,7 @@
 
 									<ItemsControl ItemsSource="{Binding Jambs}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter">
@@ -318,7 +318,7 @@
 
 									<ItemsControl ItemsSource="{Binding JambSlots}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter" x:DataType="vm:JambSlotViewModel">
@@ -362,7 +362,7 @@
 									<ItemsControl ItemsSource="{Binding Nodes}" IsVisible="{Binding IsNodeVisible, Source={x:Static local:AppSettings.Instance}}">
 										<ItemsControl.ItemsPanel>
 											<ItemsPanelTemplate>
-												<Canvas />
+												<Canvas ClipToBounds="False" />
 											</ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
@@ -387,7 +387,7 @@
 									<ItemsControl ItemsSource="{Binding Dimensions}"
 												  IsVisible="{ReflectionBinding IsDimensionsVisible, Source={x:Static local:AppSettings.Instance}}">
 										<ItemsControl.ItemsPanel>
-											<ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+											<ItemsPanelTemplate><Canvas ClipToBounds="False" /></ItemsPanelTemplate>
 										</ItemsControl.ItemsPanel>
 										<ItemsControl.Styles>
 											<Style Selector="ItemsControl > ContentPresenter">
@@ -419,19 +419,6 @@
 											</DataTemplate>
 										</ItemsControl.ItemTemplate>
 									</ItemsControl>
-
-
-									<Canvas IsVisible="{Binding IsSelected}">
-										<Ellipse Width="16" Height="16"
-												 Canvas.Left="{Binding FrameDragHandle.X, FallbackValue=0}"
-												 Canvas.Top="{Binding FrameDragHandle.Y, FallbackValue=0}"
-												 Fill="LightBlue"
-												 Stroke="DarkBlue"
-												 StrokeThickness="2"
-												 Margin="-8,-8,0,0"
-												 Cursor="{Binding FrameDragHandle.DragCursor}"
-												 PointerPressed="DragHandle_PointerPressed"/>
-									</Canvas>
 								</Panel>
 							</DataTemplate>
 						</ItemsControl.ItemTemplate>
@@ -463,7 +450,7 @@
 									<Button Content="100%" Click="ResetZoom_Click" Padding="10,2"/>
 									<Button Content="Вписать" Command="{Binding FitViewCommand}" Padding="10,2"/>
 								</StackPanel>
-								<TextBlock Text="Колесо — масштаб. Средняя кнопка или Ctrl+перетаскивание — сдвиг. Ctrl+0 — вписать. Alt — без привязки." FontSize="11" Foreground="Gray" Margin="120,0,0,0" TextWrapping="Wrap"/>
+								<TextBlock Text="Колесо — масштаб. Ctrl+перетаскивание по окну — переместить окно. Средняя кнопка или Ctrl+перетаскивание по пустому месту — сдвиг вида. Ctrl+0 — вписать. Alt — без привязки." FontSize="11" Foreground="Gray" Margin="120,0,0,0" TextWrapping="Wrap"/>
 							</StackPanel>
 						</Border>
 

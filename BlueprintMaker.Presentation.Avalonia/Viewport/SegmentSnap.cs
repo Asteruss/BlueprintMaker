@@ -1,12 +1,15 @@
 ﻿using BlueprintMaker.Core.Geometry;
+using System;
 
 namespace BlueprintMaker.Presentation.Avalonia.Viewport;
 
 /// <summary>
 /// Привязка точки, которая обязана лежать на сегменте (прямом или дуговом):
 /// конец импоста на раме, точка разбиения «в месте клика».
-/// Сначала проекция на сегмент; затем, только если узел сетки вблизи (GridRadiusPx),
-/// точка смещается вдоль сегмента к нему. Иначе остаётся там, где курсор.
+/// Сначала проекция на сегмент. Затем, если включена сетка, точка скользит к ближайшему
+/// пересечению сегмента с линиями сетки: пересечение в узле сетки притягивает сильнее
+/// (GridNodeRadiusPx), пересечение с одной линией слабее (GridRadiusPx).
+/// Вдали от них точка остаётся там, где курсор.
 /// </summary>
 public static class SegmentSnap
 {
@@ -15,15 +18,29 @@ public static class SegmentSnap
         var onSegment = SegmentProjection.Project(from, to, bulge, raw).ClosestPoint;
         if (!ctx.Enabled || ctx.GridStep <= 0) return onSegment;
 
+        double zoom = ctx.Zoom > 0 ? ctx.Zoom : 1.0;
+
+        // прямой сегмент: пересечения линии сегмента с линиями сетки
+        if (Math.Abs(bulge) < GeometryConstants.Tolerance)
+        {
+            double dx = to.X - from.X, dy = to.Y - from.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < GeometryConstants.Tolerance) return onSegment;
+
+            var crossing = GridMath.SnapAlongLine(onSegment, from, dx / len, dy / len,
+                ctx.GridStep, zoom, ctx.GridRadiusPx, ctx.GridNodeRadiusPx);
+            if (crossing == null) return onSegment;
+
+            // пересечение должно лежать на самом сегменте
+            var onSeg = SegmentProjection.Project(from, to, bulge, crossing.Value).ClosestPoint;
+            return onSeg.DistanceTo(crossing.Value) < 1e-6 ? crossing.Value : onSegment;
+        }
+
+        // дуга: ближайший узел сетки, спроецированный на дугу
         var gridNode = new Point(
             GridMath.RoundToStep(onSegment.X, ctx.GridStep),
             GridMath.RoundToStep(onSegment.Y, ctx.GridStep));
-
-        // проекция узла сетки обратно на сегмент: на горизонтальной/вертикальной стороне
-        // координата вдоль неё получается ровно на сетке
         var snapped = SegmentProjection.Project(from, to, bulge, gridNode).ClosestPoint;
-
-        double zoom = ctx.Zoom > 0 ? ctx.Zoom : 1.0;
-        return snapped.DistanceTo(onSegment) * zoom <= ctx.GridRadiusPx ? snapped : onSegment;
+        return snapped.DistanceTo(onSegment) * zoom <= ctx.GridNodeRadiusPx ? snapped : onSegment;
     }
 }

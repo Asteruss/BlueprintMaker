@@ -12,6 +12,9 @@ namespace BlueprintMaker.Presentation.Avalonia.Viewport;
 /// </summary>
 public static class AngleSnap
 {
+    /// <summary>Результат привязки по направлению. Для скольжения вдоль линии есть её начало и единичное направление.</summary>
+    public readonly record struct AngleHit(Point Position, bool IsFixedPoint, Point Origin, double Ux, double Uy);
+
     private readonly record struct Candidate(Point Origin, double Ux, double Uy, Point Projected, double Distance);
 
     /// <summary>
@@ -19,7 +22,11 @@ public static class AngleSnap
     /// по которому линия anchor → курсор отклоняется не больше чем на radius.
     /// Если подошли оба соседа, берётся пересечение двух линий (например, прямой угол).
     /// </summary>
-    public static Point? SnapFree(Point raw, IReadOnlyList<Point> anchors, IReadOnlyList<double> directions, double radius)
+    public static Point? SnapFree(Point raw, IReadOnlyList<Point> anchors, IReadOnlyList<double> directions, double radius) =>
+        SnapFreeLine(raw, anchors, directions, radius)?.Position;
+
+    /// <summary>То же, что SnapFree, но возвращает и линию, вдоль которой точка может скользить (для привязки к сетке по линии).</summary>
+    public static AngleHit? SnapFreeLine(Point raw, IReadOnlyList<Point> anchors, IReadOnlyList<double> directions, double radius)
     {
         if (anchors.Count == 0 || directions.Count == 0 || !(radius > 0)) return null;
 
@@ -55,14 +62,14 @@ public static class AngleSnap
                 double t1 = (ex * c2.Uy - ey * c2.Ux) / cross;
                 var p = new Point(c1.Origin.X + c1.Ux * t1, c1.Origin.Y + c1.Uy * t1);
                 double d = Math.Sqrt((raw.X - p.X) * (raw.X - p.X) + (raw.Y - p.Y) * (raw.Y - p.Y));
-                if (d <= radius * 1.5) return p;
+                if (d <= radius * 1.5) return new AngleHit(p, true, default, 0, 0);
             }
         }
 
         var single = found[0];
         for (int i = 1; i < found.Count; i++)
             if (found[i].Distance < single.Distance) single = found[i];
-        return single.Projected;
+        return new AngleHit(single.Projected, false, single.Origin, single.Ux, single.Uy);
     }
 
     /// <summary>

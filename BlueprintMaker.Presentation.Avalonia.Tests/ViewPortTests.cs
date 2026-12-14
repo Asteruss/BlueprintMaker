@@ -293,3 +293,92 @@ public class AngleSnapTests
         Assert.Null(AngleSnap.DirectionOf(new Point(1, 1), new Point(1, 1)));
     }
 }
+
+public class GridIntersectionTests
+{
+    [Fact]
+    public void Node_AttractsStrongerThanSingleLine()
+    {
+        var ctx = new SnapContext { Zoom = 1, GridStep = 50 };
+
+        // 5.5 px от каждой линии: одиночные линии не держат (радиус 4), а узел (радиус 8, расстояние 7.8) держит
+        var near = SnapService.Snap(new Point(105.5, 105.5), ctx);
+        Assert.Equal(SnapKind.Grid, near.Kind);
+        Assert.Equal(100, near.Position.X);
+        Assert.Equal(100, near.Position.Y);
+
+        // 9.9 px от узла: свободное движение
+        var far = SnapService.Snap(new Point(107, 107), ctx);
+        Assert.Equal(SnapKind.None, far.Kind);
+        Assert.Equal(107, far.Position.X, 6);
+    }
+
+    [Fact]
+    public void SnapAlongLine_HorizontalLineThroughNode_UsesStrongRadius()
+    {
+        // линия y = 100 проходит через узлы сетки; курсор в 7 px от узла (100, 100)
+        var q = GridMath.SnapAlongLine(new Point(107, 100), new Point(0, 100), 1, 0, 50, 1, 4, 8);
+        Assert.NotNull(q);
+        Assert.Equal(100, q!.Value.X, 6);
+        Assert.Equal(100, q.Value.Y, 6);
+    }
+
+    [Fact]
+    public void SnapAlongLine_LineOffGrid_UsesWeakRadius()
+    {
+        // линия y = 120 не через узлы: пересечение с вертикалью x = 100 — слабое (4 px)
+        var weakNear = GridMath.SnapAlongLine(new Point(103, 120), new Point(0, 120), 1, 0, 50, 1, 4, 8);
+        Assert.NotNull(weakNear);
+        Assert.Equal(100, weakNear!.Value.X, 6);
+        Assert.Equal(120, weakNear.Value.Y, 6);
+
+        var weakFar = GridMath.SnapAlongLine(new Point(106, 120), new Point(0, 120), 1, 0, 50, 1, 4, 8);
+        Assert.Null(weakFar);
+    }
+
+    [Fact]
+    public void SnapAlongLine_Diagonal_FindsNodeAndHorizontalCrossings()
+    {
+        double c = Math.Sqrt(0.5);
+        // диагональ y = x проходит через узел (100, 100)
+        var q = GridMath.SnapAlongLine(new Point(105, 105), new Point(0, 0), c, c, 50, 1, 4, 8);
+        Assert.NotNull(q);
+        Assert.Equal(100, q!.Value.X, 6);
+        Assert.Equal(100, q.Value.Y, 6);
+    }
+
+    [Fact]
+    public void SnapAlongLine_ZoomedOut_RadiusFollowsPixels()
+    {
+        // при Zoom 0.1 расстояние в 60 мм — это 6 px: узел держит (8 px)
+        var q = GridMath.SnapAlongLine(new Point(160, 100), new Point(0, 100), 1, 0, 50, 0.1, 4, 8);
+        Assert.NotNull(q);
+        Assert.Equal(150, q!.Value.X, 6);
+    }
+
+    [Fact]
+    public void AngleGuide_SlidingAlongHorizontal_SticksToGridCrossing()
+    {
+        var ctx = new SnapContext
+        {
+            Zoom = 1,
+            GridStep = 50,
+            Anchors = new[] { new Point(0, 100) },
+            Directions = new[] { 0.0 }
+        };
+        // курсор рядом с горизонталью y = 100 и в 6 px от узла (150, 100)
+        var r = SnapService.Snap(new Point(156, 102), ctx);
+        Assert.Equal(SnapKind.Angle, r.Kind);
+        Assert.Equal(150, r.Position.X, 6);
+        Assert.Equal(100, r.Position.Y, 6);
+    }
+
+    [Fact]
+    public void SnapRect_CornerNode_BeatsEdges()
+    {
+        var ctx = new SnapContext { Zoom = 1, GridStep = 50 };
+        var r = SnapService.SnapRect(new Point(105.5, 105.5), 120, 80, ctx);
+        Assert.Equal(100, r.X);
+        Assert.Equal(100, r.Y);
+    }
+}

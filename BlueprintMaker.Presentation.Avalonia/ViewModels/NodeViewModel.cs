@@ -1,11 +1,11 @@
 ﻿using Avalonia.Media;
-using BlueprintMaker.Core.Geometry;
-using BlueprintMaker.Domain.Models;
 using BlueprintMaker.Application;
 using BlueprintMaker.Application.Commands;
+using BlueprintMaker.Core.Geometry;
+using BlueprintMaker.Domain.Models;
+using BlueprintMaker.Presentation.Avalonia.Viewport;
 using ReactiveUI;
 using ReactiveUI.SourceGenerators;
-using BlueprintMaker.Presentation.Avalonia.Viewport;
 using System;
 using System.Collections.Generic;
 using System.Reactive;
@@ -132,7 +132,7 @@ public partial class NodeViewModel : SelectableElement
             case NodeType.FrameCorner:
             case NodeType.ImpostSplit:
                 {
-                    var p = SnapService.Snap(rawPos, ctx with { Anchors = GetNeighborAnchors() }).Position;
+                    var p = ClampToSheet(SnapService.Snap(rawPos, ctx with { Anchors = GetNeighborAnchors() }).Position);
                     Element.MoveNode(Index, p);
                     X = p.X; Y = p.Y;
                     break;
@@ -141,7 +141,7 @@ public partial class NodeViewModel : SelectableElement
             case NodeType.ArcControl:
                 {
                     // контрольная точка дуги — только к сетке
-                    var p = SnapService.Snap(rawPos, ctx with { Points = null, Anchors = null }).Position;
+                    var p = ClampToSheet(SnapService.Snap(rawPos, ctx with { Points = null, Anchors = null }).Position);
                     Element.SetSegmentArcByControlPoint(SegmentIndex, p);
                     X = p.X; Y = p.Y;
                     break;
@@ -157,6 +157,10 @@ public partial class NodeViewModel : SelectableElement
                 }
         }
     }
+
+    /// <summary>Не пускает точку за левый и верхний край листа (там слой модели не рисуется).</summary>
+    private static Point ClampToSheet(Point p) =>
+        new(Math.Max(p.X, WorldLayer.MinCoordinate), Math.Max(p.Y, WorldLayer.MinCoordinate));
 
     /// <summary>Точка на границе родителя: ближайшая к курсору, с прилипанием к направлениям и к сетке вдоль границы.</summary>
     private Point? SnapToParentBoundary(Point raw, SnapContext ctx)

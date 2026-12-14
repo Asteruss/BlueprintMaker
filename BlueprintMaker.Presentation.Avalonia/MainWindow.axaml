@@ -5,6 +5,7 @@
 		xmlns:local="using:BlueprintMaker.Presentation.Avalonia"
 		xmlns:vm="using:BlueprintMaker.Presentation.Avalonia.ViewModels"
 		xmlns:views="using:BlueprintMaker.Presentation.Avalonia.Views"
+		xmlns:viewport="using:BlueprintMaker.Presentation.Avalonia.Viewport"
 		xmlns:mat="using:BlueprintMaker.Domain.Models.Materialisation"
 		mc:Ignorable="d"
 		x:Class="BlueprintMaker.Presentation.Avalonia.MainWindow"
@@ -118,11 +119,16 @@
 		</TreeView>
 		<!-- Холст: модель рисуется одним слоем с матрицей вида (см. MainWindow.axaml.cs), сетка — отдельным контролом под ним -->
 		<Panel x:Name="CanvasHost" Grid.Row="2" Grid.Column="1" Background="#F9F9F9" ClipToBounds="True">
+			<Panel.Styles>
+				<!-- слои модели не должны обрезаться границами контейнеров -->
+				<Style Selector="Control"><Setter Property="ClipToBounds" Value="False"/></Style>
+			</Panel.Styles>
 			<views:GridControl x:Name="GridLayer"
 							   View="{Binding View}"
 							   GridSize="{ReflectionBinding GridSize, Source={x:Static local:AppSettings.Instance}}"
 							   IsVisible="{ReflectionBinding IsGridVisible, Source={x:Static local:AppSettings.Instance}}"/>
-			<ItemsControl x:Name="DrawingCanvas" Background="Transparent" ItemsSource="{Binding Frames}">
+			<ItemsControl x:Name="DrawingCanvas" Background="Transparent" ItemsSource="{Binding Frames}"
+						  ClipToBounds="False" HorizontalAlignment="Left" VerticalAlignment="Top" Width="{x:Static viewport:WorldLayer.Size}" Height="{x:Static viewport:WorldLayer.Size}">
 				<ItemsControl.ItemsPanel>
 					<ItemsPanelTemplate><Panel/></ItemsPanelTemplate>
 				</ItemsControl.ItemsPanel>

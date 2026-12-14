@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BlueprintMaker.Application.Commands;
 using BlueprintMaker.Core.Geometry;
@@ -37,6 +38,14 @@ public partial class MainWindow : Window
     private bool _panning;
     private AvaloniaPoint _panStartPos;      // экранные координаты (px) относительно CanvasHost
 
+    // Последнее положение указателя (экран, px) и модификаторы: нужны, чтобы продолжать перетаскивание,
+    // пока вид автоматически сдвигается у края области просмотра, а мышь неподвижна
+    private CorePoint _lastScreen;
+    private KeyModifiers _lastMods;
+    private readonly DispatcherTimer _autoPanTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private const double AutoPanZonePx = 40;       // ширина зоны у края, где начинается сдвиг
+    private const double AutoPanMaxStepPx = 14;    // максимальный сдвиг за тик (~16 мс)
+
     private readonly ViewTransform _view;
     private readonly MatrixTransform _worldMatrix = new();
 
@@ -58,6 +67,7 @@ public partial class MainWindow : Window
         _view.Changed += ApplyViewMatrix;
         ApplyViewMatrix();
 
+        _autoPanTimer.Tick += AutoPanTick;
         this.PointerMoved += MainWindow_PointerMoved;
         this.PointerReleased += MainWindow_PointerReleased;
 
@@ -112,7 +122,7 @@ public partial class MainWindow : Window
     /// Контекст привязки на текущее движение. Шаг сетки тот же, что рисует GridControl;
     /// к сетке привязываем, только пока она видна. Alt отключает притяжение.
     /// </summary>
-    private SnapContext BuildSnapContext(PointerEventArgs e, IReadOnlyList<CorePoint>? points = null,
+    private SnapContext BuildSnapContext(KeyModifiers mods, IReadOnlyList<CorePoint>? points = null,
         IReadOnlyList<double>? directions = null)
     {
         var s = AppSettings.Instance;
@@ -124,7 +134,7 @@ public partial class MainWindow : Window
         {
             Zoom = _view.Zoom,
             GridStep = step,
-            Enabled = !e.KeyModifiers.HasFlag(KeyModifiers.Alt),
+            Enabled = !mods.HasFlag(KeyModifiers.Alt),
             Points = points,
             Directions = directions
         };
@@ -212,7 +222,7 @@ public partial class MainWindow : Window
             {
                 // точка «разбить в месте клика»: на сегменте, с привязкой вдоль него к сетке
                 var world = PointerToWorld(e);
-                var ctx = BuildSnapContext(e);
+                var ctx = BuildSnapContext(e.KeyModifiers);
                 if (el is WireframeLine line)
                     mvm.LastClickPoint = SegmentSnap.Snap(line.From.Position, line.To.Position, line.From.Bulge, world, ctx);
                 else if (el is ImpostSegment seg)
@@ -224,6 +234,7 @@ public partial class MainWindow : Window
                 _draggingImpost = impSeg.SourceImpost as Impost;
                 if (_draggingImpost?.Rule is ImpostPlacementRule r)
                     _dragStartRelativePos = r.RelativePosition;
+                if (_draggingImpost != null) BeginDragTracking(e);
             }
 
             el.SelectCommand?.Execute(el).Subscribe(_ => { }, ex => Console.WriteLine(ex.Message));
@@ -240,6 +251,7 @@ public partial class MainWindow : Window
         {
             _draggingNode = nodeVM;
             nodeVM.BeginDrag();
+            BeginDragTracking(e);
 
             nodeVM.SelectCommand?.Execute(nodeVM).Subscribe(_ => { });
 
@@ -275,10 +287,20 @@ public partial class MainWindow : Window
         _frameGrabOffset = new CorePoint(world.X - bounds.MinX, world.Y - bounds.MinY);
 
         CanvasHost.Cursor = new Cursor(StandardCursorType.SizeAll);
+        BeginDragTracking(e);
         e.Handled = true;
     }
 
     // Перетаскивание
+
+    private void BeginDragTracking(PointerEventArgs e)
+    {
+        _lastScreen = ScreenPoint(e);
+        _lastMods = e.KeyModifiers;
+        _autoPanTimer.Start();
+    }
+
+    private bool IsDragging => _draggingFrame != null || _draggingImpost != null || _draggingNode != null;
 
     private void MainWindow_PointerMoved(object? sender, PointerEventArgs e)
     {
@@ -290,21 +312,58 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!IsDragging) return;
+        _lastScreen = ScreenPoint(e);
+        _lastMods = e.KeyModifiers;
+        UpdateDrag();
+    }
+
+    /// <summary>
+    /// Автосдвиг вида: пока тащим окно, узел или импост и указатель у края области просмотра
+    /// (или за ним), вид плавно уезжает в ту сторону. Как в draw.io: перетаскивать можно сколько угодно далеко.
+    /// </summary>
+    private void AutoPanTick(object? sender, EventArgs e)
+    {
+        if (!IsDragging) { _autoPanTimer.Stop(); return; }
+
+        double dx = EdgePan(_lastScreen.X, _view.ViewportWidth);
+        double dy = EdgePan(_lastScreen.Y, _view.ViewportHeight);
+        if (dx == 0 && dy == 0) return;
+
+        _view.PanBy(dx, dy);
+        UpdateDrag();          // мир под неподвижным курсором изменился — пересчитываем положение
+    }
+
+    /// <summary>Сдвиг вида (px за тик) для одной оси: у левого/верхнего края положительный, у правого/нижнего отрицательный.</summary>
+    private static double EdgePan(double pos, double size)
+    {
+        if (size <= 2 * AutoPanZonePx) return 0;
+        if (pos < AutoPanZonePx) return AutoPanMaxStepPx * Math.Min(1, (AutoPanZonePx - pos) / AutoPanZonePx);
+        if (pos > size - AutoPanZonePx) return -AutoPanMaxStepPx * Math.Min(1, (pos - (size - AutoPanZonePx)) / AutoPanZonePx);
+        return 0;
+    }
+
+    /// <summary>Применяет перетаскивание для последнего положения указателя (экран → мир → привязка → модель).</summary>
+    private void UpdateDrag()
+    {
         var mvm = Vm;
+        var world = _view.ScreenToWorld(_lastScreen);
 
         if (_draggingFrame != null)
         {
             var frame = _draggingFrame;
-            var world = PointerToWorld(e);
             var wanted = new CorePoint(world.X - _frameGrabOffset.X, world.Y - _frameGrabOffset.Y);
 
             var b = frame.GetContour().BoundingBox;
-            var target = SnapService.SnapRect(wanted, b.Width, b.Height, BuildSnapContext(e));
+            var target = SnapService.SnapRect(wanted, b.Width, b.Height, BuildSnapContext(_lastMods));
+            // слева и сверху от нуля слой модели не рисуется, поэтому окно не уводим за границу листа
+            target = new CorePoint(Math.Max(target.X, WorldLayer.MinCoordinate), Math.Max(target.Y, WorldLayer.MinCoordinate));
 
             double dx = target.X - b.MinX, dy = target.Y - b.MinY;
             if (Math.Abs(dx) > 1e-9 || Math.Abs(dy) > 1e-9)
             {
-                frame.MoveBy(dx, dy);
+                // двигаем всё дерево: рама, элементы с абсолютным контуром, пересборка досок
+                WindowTranslation.MoveTree(frame, dx, dy);
                 _draggingFrameVm?.Refresh();
             }
             return;
@@ -318,12 +377,12 @@ public partial class MainWindow : Window
             if (parent != null && impost.Rule is ImpostPlacementRule r)
             {
                 // привязка по абсолютной координате, затем пересчёт в относительную позицию
-                var world = SnapService.Snap(PointerToWorld(e), BuildSnapContext(e)).Position;
+                var snapped = SnapService.Snap(world, BuildSnapContext(_lastMods)).Position;
                 var bounds = parent.GetContour().BoundingBox;
 
                 double relativePos = r.Orientation == AxisOrientation.Vertical
-                    ? (bounds.Width > 0 ? (world.X - bounds.MinX) / bounds.Width : 0.5)
-                    : (bounds.Height > 0 ? (world.Y - bounds.MinY) / bounds.Height : 0.5);
+                    ? (bounds.Width > 0 ? (snapped.X - bounds.MinX) / bounds.Width : 0.5)
+                    : (bounds.Height > 0 ? (snapped.Y - bounds.MinY) / bounds.Height : 0.5);
 
                 impost.UpdatePosition(relativePos);
                 mvm?.SelectedFrame?.Refresh();
@@ -333,7 +392,7 @@ public partial class MainWindow : Window
         if (_draggingNode != null)
         {
             var dragged = _draggingNode;
-            dragged.DragTo(PointerToWorld(e), BuildSnapContext(e, CollectSnapPoints(dragged), CollectDirections(dragged)));
+            dragged.DragTo(world, BuildSnapContext(_lastMods, CollectSnapPoints(dragged), CollectDirections(dragged)));
             mvm?.SelectedFrame?.Refresh();
         }
     }
@@ -341,6 +400,7 @@ public partial class MainWindow : Window
     private void MainWindow_PointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         _panning = false;
+        _autoPanTimer.Stop();
 
         if (_draggingFrame != null)
         {
@@ -350,8 +410,8 @@ public partial class MainWindow : Window
 
             if (Math.Abs(totalDx) > 1e-9 || Math.Abs(totalDy) > 1e-9)
             {
-                var cmd = new MoveFrameCommand(_draggingFrame, totalDx, totalDy);
-                Vm?.RecordCommand(cmd);   // окно уже перемещено интерактивно
+                var cmd = new MoveWindowCommand(_draggingFrame, totalDx, totalDy);
+                Vm?.RecordCommand(cmd);   // окно уже перемещено интерактивно; Undo/Redo двигают всё дерево
             }
             _draggingFrameVm?.Refresh();
 

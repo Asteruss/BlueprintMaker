@@ -20,6 +20,12 @@ public sealed record SnapContext
     /// <summary>Радиус притяжения к линии сетки, px. Маленький: движение остаётся свободным.</summary>
     public double GridRadiusPx { get; init; } = 4.0;
 
+    /// <summary>
+    /// Радиус притяжения к пересечению линий сетки (узлу), px. Больше, чем GridRadiusPx:
+    /// пересечение притягивает сильнее, чем одиночная линия.
+    /// </summary>
+    public double GridNodeRadiusPx { get; init; } = 8.0;
+
     /// <summary>Радиус притяжения к направлению (параллельно/перпендикулярно), px.</summary>
     public double AngleRadiusPx { get; init; } = 6.0;
 
@@ -81,12 +87,28 @@ public static class SnapService
 
         if (ctx.Anchors != null && ctx.Directions != null)
         {
-            var a = AngleSnap.SnapFree(world, ctx.Anchors, ctx.Directions, ctx.AngleRadiusPx / zoom);
-            if (a != null) return new SnapResult(a.Value, SnapKind.Angle);
+            var hit = AngleSnap.SnapFreeLine(world, ctx.Anchors, ctx.Directions, ctx.AngleRadiusPx / zoom);
+            if (hit != null)
+            {
+                var pos = hit.Value.Position;
+                // скользим вдоль направляющей: у пересечений с линиями сетки тоже притягиваемся
+                if (!hit.Value.IsFixedPoint && ctx.GridStep > 0)
+                {
+                    var g = GridMath.SnapAlongLine(pos, hit.Value.Origin, hit.Value.Ux, hit.Value.Uy,
+                        ctx.GridStep, zoom, ctx.GridRadiusPx, ctx.GridNodeRadiusPx);
+                    if (g != null) pos = g.Value;
+                }
+                return new SnapResult(pos, SnapKind.Angle);
+            }
         }
 
         if (ctx.GridStep > 0)
         {
+            // пересечение линий сетки притягивает сильнее, чем одна линия
+            var node = new Point(GridMath.RoundToStep(world.X, ctx.GridStep), GridMath.RoundToStep(world.Y, ctx.GridStep));
+            if (node.DistanceTo(world) * zoom <= ctx.GridNodeRadiusPx)
+                return new SnapResult(node, SnapKind.Grid);
+
             var x = SnapAxis(world.X, ctx.GridStep, zoom, ctx.GridRadiusPx);
             var y = SnapAxis(world.Y, ctx.GridStep, zoom, ctx.GridRadiusPx);
             if (x.Snapped || y.Snapped)
@@ -120,6 +142,15 @@ public static class SnapService
             return RoundFree(wantedMin, ctx);
 
         double zoom = ctx.Zoom > 0 ? ctx.Zoom : 1.0;
+
+        // левый верхний угол в узле сетки — самое сильное притяжение, затем правый нижний
+        var minNode = new Point(GridMath.RoundToStep(wantedMin.X, ctx.GridStep), GridMath.RoundToStep(wantedMin.Y, ctx.GridStep));
+        if (minNode.DistanceTo(wantedMin) * zoom <= ctx.GridNodeRadiusPx) return minNode;
+
+        var wantedMax = new Point(wantedMin.X + width, wantedMin.Y + height);
+        var maxNode = new Point(GridMath.RoundToStep(wantedMax.X, ctx.GridStep), GridMath.RoundToStep(wantedMax.Y, ctx.GridStep));
+        if (maxNode.DistanceTo(wantedMax) * zoom <= ctx.GridNodeRadiusPx)
+            return new Point(maxNode.X - width, maxNode.Y - height);
 
         double Edge(double min, double size)
         {

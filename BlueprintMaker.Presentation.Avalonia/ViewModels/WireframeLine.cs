@@ -44,7 +44,7 @@ public partial class WireframeLine : SelectableElement
         DisplayName = "Линия";
     }
 
-    public double StrokeThickness => GeometryConstants.DisplayWidth;
+    public new double StrokeThickness => GeometryConstants.DisplayWidth;
     public IBrush StrokeColor => IsSelected ? Brushes.Blue : Brushes.Black;
 
     protected override void OnSelectedChanged()

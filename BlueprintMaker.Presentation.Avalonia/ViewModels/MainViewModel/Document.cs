@@ -1,4 +1,5 @@
-﻿using BlueprintMaker.Application;
+﻿using BlueprintMaker.Presentation.Avalonia.Viewport;
+using BlueprintMaker.Application;
 using BlueprintMaker.Application.Commands;
 using BlueprintMaker.Application.Persistence;
 using BlueprintMaker.Core.Geometry;
@@ -17,11 +18,11 @@ namespace BlueprintMaker.Presentation.Avalonia.ViewModels;
 
 public partial class MainViewModel
 {
-    private string? _baseline;         // снимок <чистого> состояния (сохранённого или только что созданного)
-    private string? _lastAutosaved;    // снимок, записанный автосохранением
- 
+    private string? _baseline;
+    private string? _lastAutosaved;
+
     //  Состояние <есть несохранённые изменения>
-  
+
     private string? Snapshot() =>
         _document.Root == null ? null : ProjectSerializer.Snapshot(_document);
 
@@ -37,9 +38,9 @@ public partial class MainViewModel
 
     private ViewStateDto CaptureView() => new()
     {
-        Zoom = AppSettings.Instance.Zoom,
-        PanX = AppSettings.Instance.PanX,
-        PanY = AppSettings.Instance.PanY
+        Zoom = View.Zoom,
+        PanX = View.PanX,
+        PanY = View.PanY
     };
 
     //  Подтверждение потери изменений
@@ -64,12 +65,14 @@ public partial class MainViewModel
     }
 
     // Создание окна
-   
+
     private async Task CreateWindowAsync()
     {
         var contour = await AskNewWindow.Handle(Unit.Default);
         if (contour == null) return;
         if (!await ConfirmCanDiscardAsync()) return;
+
+        contour = PlaceAtSheetOrigin(contour);
 
         _document = new Document();
         _history = new DocumentHistory();
@@ -79,13 +82,30 @@ public partial class MainViewModel
 
         ShowDocument();
         CurrentPath = null;
-        _firstCentered = CanvasWidth > 0;
 
         UpdateHistoryState();
-        CenterWindow();
+        FitView();
         _modelChanged.OnNext(Unit.Default);
         MarkClean();                       // свежесозданное окно изменением не считается
         StatusMessage = "Окно создано";
+    }
+
+    /// <summary>
+    /// Переносит контур так, чтобы его левый верхний угол оказался в (Origin, Origin):
+    /// слева и сверху остаётся запас, где окно можно двигать и где всё рисуется.
+    /// </summary>
+    private static BlueprintMaker.Core.Geometry.Contour PlaceAtSheetOrigin(BlueprintMaker.Core.Geometry.Contour contour)
+    {
+        var b = contour.BoundingBox;
+        double dx = WorldLayer.Origin - b.MinX, dy = WorldLayer.Origin - b.MinY;
+
+        var shifted = new System.Collections.Generic.List<BlueprintMaker.Core.Geometry.ContourVertex>();
+        foreach (var v in contour.Vertices)
+        {
+            shifted.Add(new BlueprintMaker.Core.Geometry.ContourVertex(
+                new BlueprintMaker.Core.Geometry.Point(v.Position.X + dx, v.Position.Y + dy), v.Bulge));
+        }
+        return BlueprintMaker.Core.Geometry.Contour.CreateClosed(shifted);
     }
 
     /// <summary>Пересоздаёт ViewModel рамы для текущего документа.</summary>
@@ -134,7 +154,7 @@ public partial class MainViewModel
     }
 
     // Открытие
-    
+
     private async Task OpenAsync()
     {
         var path = await AskOpenPath.Handle(Unit.Default);
@@ -168,14 +188,10 @@ public partial class MainViewModel
         _history = new DocumentHistory();
         ShowDocument();
 
-        if (dto.View != null)
-        {
-            AppSettings.Instance.Zoom = dto.View.Zoom;
-            AppSettings.Instance.PanX = dto.View.PanX;
-            AppSettings.Instance.PanY = dto.View.PanY;
-        }
+        // Сохранённый вид (Zoom/Pan) старых файлов относился к листу 6000x6000 и здесь не подходит:
+        // окно вписывается в видимую область. Запись вида в файл сохраняется как раньше.
+        FitView();
 
-        _firstCentered = true;             // положение берётся из файла
         CurrentPath = path;
         UpdateHistoryState();
         _modelChanged.OnNext(Unit.Default);
@@ -195,7 +211,7 @@ public partial class MainViewModel
     }
 
     //  Автосохранение и восстановление
- 
+
     private void StartAutosave() =>
         Observable.Interval(TimeSpan.FromSeconds(30))
             .ObserveOn(RxApp.MainThreadScheduler)
@@ -234,12 +250,11 @@ public partial class MainViewModel
         switch (choice)
         {
             case ChoiceResult.Yes:
-                LoadProject(dto, dto.SourcePath, markDirty: true);   // останется <изменённой>
+                LoadProject(dto, dto.SourcePath, markDirty: true);
                 break;
             case ChoiceResult.No:
                 ProjectFileService.DeleteAutosave();
                 break;
-                // Cancel — оставить до следующего запуска
         }
     }
 

@@ -34,14 +34,12 @@ public partial class FrameViewModel : SelectableElement
     public ObservableCollection<JambViewModel> Jambs { get; } = new();
     public ObservableCollection<JambSlotViewModel> JambSlots { get; } = new();
     public ObservableCollection<DimensionViewModel> Dimensions { get; } = new();
-    [Reactive] private FrameDragHandle _frameDragHandle;
     [Reactive] private bool _isMaterialized;
 
     /// <summary>Режим показа стрелок создания добора.</summary>
     [Reactive] private bool _showJambSlots = true;
     private IWindowNode? _jambTarget;
     public FrameAssembly Assembly => Frame.Assembly;
-    public double Zoom => AppSettings.Instance.Zoom;
 
     public FrameViewModel(
         Frame frame,
@@ -55,7 +53,6 @@ public partial class FrameViewModel : SelectableElement
         _addJambCmd = addJambCmd;
         DisplayName = "Рама";
 
-        AppSettings.Instance.WhenAnyValue(x => x.Zoom).Subscribe(_ => this.RaisePropertyChanged(nameof(Zoom)));
         this.WhenAnyValue(x => x.ShowJambSlots).Subscribe(_ => RefreshJambSlots());
 
         Refresh();
@@ -71,7 +68,6 @@ public partial class FrameViewModel : SelectableElement
         Imposts.Clear();
         Jambs.Clear();
         Children.Clear();
-        FrameDragHandle = null;
         Dimensions.Clear();
 
         BuildTree(Frame, this);
@@ -171,7 +167,6 @@ public partial class FrameViewModel : SelectableElement
                 }
             }
 
-            FrameDragHandle = new FrameDragHandle(frame, _selectCmd);
             // ВНИМАНИЕ: CreateOverallDimensions / CreateChainDimensions перенесены
             // ПОСЛЕ рекурсии по детям — иначе коллекция Imposts ещё пуста.
         }

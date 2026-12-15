@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BlueprintMaker.Core.Geometry\BlueprintMaker.Core.Geometry.csproj" />
+    <ProjectReference Include="..\BlueprintMaker.Domain.Models\BlueprintMaker.Domain.Models.csproj" />
   </ItemGroup>
 
   <ItemGroup>

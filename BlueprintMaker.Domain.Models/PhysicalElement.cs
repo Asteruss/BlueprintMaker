@@ -32,17 +32,27 @@ public abstract class PhysicalElement : WindowNodeBase, IMaterializable
     public override double GetPhysicalWidth() => Width == 0 ? GeometryConstants.DisplayWidth : Width;
 
 
-    public void MoveNode(int vertexIndex, Point newPosition)
+    /// <summary>
+    /// Двигает вершину. Возвращает false и ничего не меняет, если результат был бы недопустим
+    /// (самопересечение, нулевой сегмент, нарушение допустимых дуг).
+    /// validate: false — для служебных переносов, где промежуточное состояние может быть неидеальным.
+    /// </summary>
+    public bool MoveNode(int vertexIndex, Point newPosition, bool validate = true)
     {
-        var currentVertices = GetContour().Vertices.ToList();
+        var contour = GetContour();
+        var currentVertices = contour.Vertices.ToList();
         if (vertexIndex < 0 || vertexIndex >= currentVertices.Count)
             throw new ArgumentOutOfRangeException(nameof(vertexIndex));
 
         currentVertices[vertexIndex] = new ContourVertex(newPosition, currentVertices[vertexIndex].Bulge);
-        UpdateLocalContour(RebuildContour(currentVertices));
+        if (validate && !IsAcceptable(currentVertices, contour)) return false;
+
+        CommitVertices(currentVertices);
+        return true;
     }
 
-    public void SetSegmentArc(int startVertexIndex, double bulge)
+    /// <summary>Задаёт кривизну сегмента. Возвращает false и ничего не меняет, если результат недопустим.</summary>
+    public bool SetSegmentArc(int startVertexIndex, double bulge)
     {
         var currentContour = GetContour();
         var currentVertices = currentContour.Vertices.ToList();
@@ -51,13 +61,17 @@ public abstract class PhysicalElement : WindowNodeBase, IMaterializable
         if (startVertexIndex < 0 || startVertexIndex >= maxSegmentIndex)
             throw new ArgumentOutOfRangeException(nameof(startVertexIndex));
 
+        if (double.IsNaN(bulge) || double.IsInfinity(bulge)) return false;
         bulge = ArcLimits.Clamp(bulge);
 
         currentVertices[startVertexIndex] = new ContourVertex(currentVertices[startVertexIndex].Position, bulge);
-        UpdateLocalContour(RebuildContour(currentVertices));
+        if (!IsAcceptable(currentVertices, currentContour)) return false;
+
+        CommitVertices(currentVertices);
+        return true;
     }
 
-    public void SetSegmentArcByControlPoint(int startVertexIndex, Point controlPoint)
+    public bool SetSegmentArcByControlPoint(int startVertexIndex, Point controlPoint)
     {
         var currentContour = GetContour();
         var currentVertices = currentContour.Vertices.ToList();
@@ -74,7 +88,7 @@ public abstract class PhysicalElement : WindowNodeBase, IMaterializable
 
         // Вычисляем Bulge по 3 точкам
         double bulge = BulgeMath.BulgeFromThreePoints(from, controlPoint, to);
-        SetSegmentArc(startVertexIndex, bulge);
+        return SetSegmentArc(startVertexIndex, bulge);
     }
 
     public void SplitAt(int segmentIndex, Point? position = null)
@@ -89,18 +103,20 @@ public abstract class PhysicalElement : WindowNodeBase, IMaterializable
         var targetPos = position ?? _getSegmentMidpoint(currentVertices[segmentIndex], currentVertices[(segmentIndex + 1) % currentVertices.Count]);
 
         currentVertices.Insert(segmentIndex + 1, new ContourVertex(targetPos, 0));
-        UpdateLocalContour(RebuildContour(currentVertices));
+        CommitVertices(currentVertices);
     }
 
     public void RemoveNode(int vertexIndex)
     {
-        var currentVertices = GetContour().Vertices.ToList();
+        var contour = GetContour();
+        var currentVertices = contour.Vertices.ToList();
         if (vertexIndex < 0 || vertexIndex >= currentVertices.Count)
             throw new ArgumentOutOfRangeException(nameof(vertexIndex));
 
         currentVertices.RemoveAt(vertexIndex);
-        if (GetContour().IsClosed && !ContourRules.IsValidClosed(currentVertices)) return;
-        UpdateLocalContour(RebuildContour(currentVertices));
+        if (contour.IsClosed && !ContourRules.IsValidClosed(currentVertices)) return;
+        if (!IsAcceptable(currentVertices, contour)) return;
+        CommitVertices(currentVertices);
     }
 
     private Point _getSegmentMidpoint(ContourVertex from, ContourVertex to)
@@ -138,6 +154,31 @@ public abstract class PhysicalElement : WindowNodeBase, IMaterializable
 
     protected List<ContourVertex> EnsureClockwise(List<ContourVertex> vertices) =>
     ContourMath.EnsureClockwise(vertices);
-    // Вспомогательный метод, чтобы понимать, замкнут контур (Рама) или открыт (Импост)
+
+    /// <summary>
+    /// Единая точка применения новой формы: строит контур из вершин, один раз записывает его
+    /// как локальный и затем даёт наследнику пересобрать производные данные (доски).
+    /// </summary>
+    protected void CommitVertices(List<ContourVertex> vertices)
+    {
+        UpdateLocalContour(RebuildContour(vertices));
+        OnContourChanged();
+    }
+
+    /// <summary>Вызывается после записи нового контура. Наследники пересобирают то, что зависит от формы.</summary>
+    protected virtual void OnContourChanged() { }
+
+    /// <summary>
+    /// Допустима ли новая форма. Если текущий контур уже недопустим (старый файл), правку не блокируем,
+    /// иначе элемент нельзя было бы исправить.
+    /// </summary>
+    private static bool IsAcceptable(IReadOnlyList<ContourVertex> candidate, Contour current)
+    {
+        if (ContourValidation.IsValid(candidate, current.IsClosed)) return true;
+        return !ContourValidation.IsValid(current.Vertices, current.IsClosed);
+    }
+
+    // Строит контур из вершин (замкнутый — Рама, открытый — Импост). Только строит, ничего не записывает:
+    // запись и пересборку делает CommitVertices.
     protected abstract Contour RebuildContour(List<ContourVertex> vertices);
 }

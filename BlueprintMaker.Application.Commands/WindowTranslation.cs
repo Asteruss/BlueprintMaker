@@ -5,7 +5,7 @@ using BlueprintMaker.Domain.Models.Elements;
 namespace BlueprintMaker.Application.Commands;
 
 /// <summary>
-/// Перемещение окна целиком
+/// Перемещение окна целиком.
 /// </summary>
 public static class WindowTranslation
 {
@@ -13,17 +13,17 @@ public static class WindowTranslation
     {
         if (Math.Abs(dx) < 1e-12 && Math.Abs(dy) < 1e-12) return;
 
-        // 1. Сама рама (если материализована, её доски пересобираются внутри MoveBy)
+        // Сама рама (если материализована, её доски пересобираются внутри MoveBy)
         root.MoveBy(dx, dy);
 
         var physical = Descendants(root).OfType<PhysicalElement>().ToList();
 
-        // 2. Элементы с абсолютным контуром сдвигаем на тот же вектор вместе с рамой
+        // Элементы с абсолютным контуром сдвигаем на тот же вектор вместе с рамой
         foreach (var element in physical)
             if (element.Rule == null)
                 Translate(element, dx, dy);
 
-        // 3. Доски материализованных потомков пересобираем по новому контуру
+        // Доски материализованных потомков пересобираем по новому контуру
         foreach (var element in physical)
             if (element.Width > 0)
                 element.Materialize(element.Width);
@@ -35,7 +35,7 @@ public static class WindowTranslation
         for (int i = 0; i < count; i++)
         {
             var p = element.GetContour().Vertices[i].Position;
-            element.MoveNode(i, new Point(p.X + dx, p.Y + dy));
+            element.MoveNode(i, new Point(p.X + dx, p.Y + dy), validate: false);   // параллельный перенос форму не портит
         }
     }
 

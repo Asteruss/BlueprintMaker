@@ -47,13 +47,21 @@ public class Frame : PhysicalElement
 
     public static Frame Create(Contour contour) => new Frame(Guid.NewGuid(), contour);
 
+    /// <summary>
+    /// Строит замкнутый контур из вершин. Контур приводится к положительной площади через
+    /// EnsureClockwise, который при развороте порядка вершин правильно переносит Bulge
+    /// (раньше здесь был голый Reverse(): кривизна оставалась у старых вершин, и дуги ломались).
+    /// Контур здесь не записывается: это делает PhysicalElement.CommitVertices.
+    /// </summary>
     protected override Contour RebuildContour(List<ContourVertex> vertices)
     {
-        if (ContourMath.CalculateSignedArea(vertices) < 0) vertices.Reverse();
-        var newContour = Contour.CreateClosed(vertices);
-        UpdateLocalContour(newContour);
+        var ordered = ContourMath.CalculateSignedArea(vertices) < 0 ? EnsureClockwise(vertices) : vertices;
+        return Contour.CreateClosed(ordered);
+    }
+
+    protected override void OnContourChanged()
+    {
         if (Width > 0) Assembly.Rebuild(GetContour(), InnerSpace.GetContour(), Width);
-        return newContour;
     }
 
     /// <summary>
@@ -69,6 +77,6 @@ public class Frame : PhysicalElement
                 new Point(v.Position.X + dx, v.Position.Y + dy),
                 v.Bulge);
         }
-        UpdateLocalContour(RebuildContour(vertices));
+        CommitVertices(vertices);
     }
 }

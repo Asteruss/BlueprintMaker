@@ -133,7 +133,7 @@ public partial class NodeViewModel : SelectableElement
             case NodeType.ImpostSplit:
                 {
                     var p = ClampToSheet(SnapService.Snap(rawPos, ctx with { Anchors = GetNeighborAnchors() }).Position);
-                    Element.MoveNode(Index, p);
+                    if (!Element.MoveNode(Index, p)) return;     // недопустимая форма: узел остаётся на последнем допустимом месте
                     X = p.X; Y = p.Y;
                     break;
                 }
@@ -142,7 +142,7 @@ public partial class NodeViewModel : SelectableElement
                 {
                     // контрольная точка дуги — только к сетке
                     var p = ClampToSheet(SnapService.Snap(rawPos, ctx with { Points = null, Anchors = null }).Position);
-                    Element.SetSegmentArcByControlPoint(SegmentIndex, p);
+                    if (!Element.SetSegmentArcByControlPoint(SegmentIndex, p)) return;
                     X = p.X; Y = p.Y;
                     break;
                 }
@@ -151,7 +151,7 @@ public partial class NodeViewModel : SelectableElement
                 {
                     var p = SnapToParentBoundary(rawPos, ctx);
                     if (p == null) return;          // далеко от границы: ни модель, ни узел не двигаем
-                    Element.MoveNode(Index, p.Value);
+                    if (!Element.MoveNode(Index, p.Value)) return;
                     X = p.Value.X; Y = p.Value.Y;
                     break;
                 }
